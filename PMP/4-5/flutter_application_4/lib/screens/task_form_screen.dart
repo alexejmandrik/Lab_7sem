@@ -7,14 +7,9 @@ import '../bloc/task_state.dart';
 import '../models/task_model.dart';
 
 class TaskFormScreen extends StatefulWidget {
-  final String? taskKey;
   final Task? task;
 
-  const TaskFormScreen({
-    super.key,
-    this.taskKey,
-    this.task,
-  });
+  const TaskFormScreen({super.key, this.task});
 
   @override
   State<TaskFormScreen> createState() => _TaskFormScreenState();
@@ -27,6 +22,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   late final TextEditingController _dateController;
   late final TextEditingController _linksController;
   late final TextEditingController _commentsController;
+  late String _status;
 
   @override
   void initState() {
@@ -37,18 +33,15 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     // Контроллеры текстовых полей — это чисто локальное UI-состояние
     // формы (черновик ввода), а не общие данные приложения, поэтому
     // они по-прежнему живут в State, а не в BLoC.
-    _titleController = TextEditingController(
-      text: task?.title ?? '',
-    );
-    _dateController = TextEditingController(
-      text: task?.date ?? '',
-    );
+    _titleController = TextEditingController(text: task?.title ?? '');
+    _dateController = TextEditingController(text: task?.date ?? '');
     _linksController = TextEditingController(
       text: '${task?.linksCount ?? 0}',
     );
     _commentsController = TextEditingController(
       text: '${task?.commentsCount ?? 0}',
     );
+    _status = task?.status ?? TaskState.filters.first;
   }
 
   @override
@@ -80,28 +73,31 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           ],
       backgroundColor: oldTask?.backgroundColor ?? Colors.white,
       isDarkText: oldTask?.isDarkText ?? true,
+      // id == null -> TaskBloc создаст новый документ в Firestore;
+      // иначе обновит существующий (CREATE/UPDATE одним событием).
+      id: oldTask?.id,
+      ownerId: oldTask?.ownerId,
+      status: _status,
     );
-
-    final key = widget.taskKey ??
-        'task_${DateTime.now().microsecondsSinceEpoch}';
 
     // Только отправка события — без ожидания и без setState.
     // Навигация назад выполняется в BlocListener, когда BLoC
     // сообщит об успешном сохранении (side effect).
-    context.read<TaskBloc>().add(TaskSaved(key, task));
+    context.read<TaskBloc>().add(TaskSaved(task));
   }
 
   Widget _field(
     String label,
     TextEditingController controller, {
     bool numeric = false,
+    Key? fieldKey,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextFormField(
+        key: fieldKey,
         controller: controller,
-        keyboardType:
-            numeric ? TextInputType.number : TextInputType.text,
+        keyboardType: numeric ? TextInputType.number : TextInputType.text,
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
@@ -157,16 +153,45 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _field('Название', _titleController),
-              _field('Дата', _dateController),
-              _field('Количество ссылок', _linksController, numeric: true),
+              _field(
+                'Название',
+                _titleController,
+                fieldKey: const Key('task_form_title_field'),
+              ),
+              _field(
+                'Дата',
+                _dateController,
+                fieldKey: const Key('task_form_date_field'),
+              ),
+              _field(
+                'Количество ссылок',
+                _linksController,
+                numeric: true,
+                fieldKey: const Key('task_form_links_field'),
+              ),
               _field(
                 'Количество комментариев',
                 _commentsController,
                 numeric: true,
+                fieldKey: const Key('task_form_comments_field'),
               ),
-              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: const Key('task_form_status_dropdown'),
+                value: _status,
+                decoration: const InputDecoration(
+                  labelText: 'Статус',
+                  border: OutlineInputBorder(),
+                ),
+                items: TaskState.filters
+                    .map((f) => DropdownMenuItem(value: f, child: Text(f)))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _status = value);
+                },
+              ),
+              const SizedBox(height: 16),
               FilledButton.icon(
+                key: const Key('task_form_save_button'),
                 onPressed: _save,
                 icon: const Icon(Icons.save),
                 label: const Text('Сохранить'),

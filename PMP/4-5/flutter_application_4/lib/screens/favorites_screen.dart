@@ -25,16 +25,17 @@ class FavoritesScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             itemCount: favoriteTasks.length,
             itemBuilder: (context, index) {
-              final entry = favoriteTasks[index];
+              final task = favoriteTasks[index];
               return Column(
                 children: [
-                  TaskCardWidget(task: entry.value, onTap: () {}),
+                  TaskCardWidget(task: task, onTap: () {}),
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
+                      key: ValueKey('remove_favorite_\${task.id}'),
                       onPressed: () => context
                           .read<TaskBloc>()
-                          .add(TaskFavoriteToggled(entry.key)),
+                          .add(TaskFavoriteToggled(task.id!)),
                       icon: const Icon(Icons.favorite, color: Colors.pink),
                       label: const Text('Убрать из избранного'),
                     ),

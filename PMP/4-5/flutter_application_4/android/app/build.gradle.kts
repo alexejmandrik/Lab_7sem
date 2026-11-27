@@ -1,5 +1,7 @@
 plugins {
     id("com.android.application")
+    // Firebase (лабораторная №11-12): нужен google-services.json в app/.
+    id("com.google.gms.google-services")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -12,15 +14,20 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications (лабораторная №11-12, показ push
+        // на экране устройства) требует включённого core library
+        // desugaring на Android.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
-        minSdk = flutter.minSdkVersion
+        // Firebase Auth/Firestore/Messaging (лабораторная №11-12) требуют
+        // minSdk >= 23 — фиксируем явно, не полагаясь на flutter.minSdkVersion.
+        minSdk = maxOf(23, flutter.minSdkVersion)
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.flutter_application_4"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -47,4 +54,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Версия >= 2.1.4 — именно её требует flutter_local_notifications.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

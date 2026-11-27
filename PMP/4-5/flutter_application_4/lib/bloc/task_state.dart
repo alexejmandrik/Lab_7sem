@@ -8,32 +8,31 @@ import '../models/task_model.dart';
 enum TaskStatus { initial, loading, success, failure }
 
 /// Статус последнего «действия» (сохранение/удаление задачи,
-/// переключение избранного, смена пользователя). Отдельный статус
-/// нужен, чтобы экраны могли реагировать на side-effects
-/// (навигация, снекбары) через BlocListener, не путая их с
-/// обновлением самого списка задач.
+/// переключение избранного). Отдельный статус нужен, чтобы экраны
+/// могли реагировать на side-effects (навигация, снекбары) через
+/// BlocListener, не путая их с обновлением самого списка задач.
 enum TaskActionStatus { idle, inProgress, success, failure }
 
 /// Какое именно действие сейчас отражено в [TaskActionStatus].
-enum TaskActionKind {
-  none,
-  favoriteToggled,
-  taskDeleted,
-  taskSaved,
-  userSwitched,
-}
+enum TaskActionKind { none, favoriteToggled, taskDeleted, taskSaved }
 
-/// Неизменяемое состояние экрана задач. Полностью заменяет собой
-/// то, что раньше хранил `TaskProvider` (ChangeNotifier).
+/// Неизменяемое состояние экрана задач. Данные приходят из Cloud
+/// Firestore (коллекции `tasks`, `favorites`, `users/{uid}`) —
+/// полная замена Hive-хранилища лабораторной №10/№9.
 class TaskState extends Equatable {
   static const List<String> filters = ['Complete', 'To Do', 'In Review'];
 
   final TaskStatus status;
-  final List<MapEntry<String, Task>> allTasks;
+  final List<Task> allTasks;
   final String selectedFilter;
-  final Set<String> favoriteKeys;
+  final Set<String> favoriteIds;
   final AppUser? currentUser;
-  final List<AppUser> allUsers;
+
+  /// true — последний снимок пришёл из локального офлайн-кэша
+  /// Firestore, а не подтверждён сервером (демонстрация работы без
+  /// интернета из условия лабораторной №11-12).
+  final bool isFromCache;
+
   final String? errorMessage;
 
   final TaskActionStatus actionStatus;
@@ -44,37 +43,25 @@ class TaskState extends Equatable {
     this.status = TaskStatus.initial,
     this.allTasks = const [],
     this.selectedFilter = 'Complete',
-    this.favoriteKeys = const {},
+    this.favoriteIds = const {},
     this.currentUser,
-    this.allUsers = const [],
+    this.isFromCache = false,
     this.errorMessage,
     this.actionStatus = TaskActionStatus.idle,
     this.actionKind = TaskActionKind.none,
     this.actionMessage,
   });
 
-  static String statusFor(String key) {
-    switch (key) {
-      case 'task2':
-        return 'To Do';
-      case 'task3':
-        return 'In Review';
-      default:
-        return 'Complete';
-    }
-  }
-
-  List<MapEntry<String, Task>> get filteredTasks => allTasks
-      .where((entry) => statusFor(entry.key) == selectedFilter)
-      .toList();
+  List<Task> get filteredTasks =>
+      allTasks.where((task) => task.status == selectedFilter).toList();
 
   int countFor(String filter) =>
-      allTasks.where((entry) => statusFor(entry.key) == filter).length;
+      allTasks.where((task) => task.status == filter).length;
 
-  bool isFavorite(String key) => favoriteKeys.contains(key);
+  bool isFavorite(String taskId) => favoriteIds.contains(taskId);
 
-  List<MapEntry<String, Task>> get favoriteTasks =>
-      allTasks.where((entry) => favoriteKeys.contains(entry.key)).toList();
+  List<Task> get favoriteTasks =>
+      allTasks.where((task) => favoriteIds.contains(task.id)).toList();
 
   bool get canManage => currentUser?.canManageTasks ?? false;
 
@@ -82,12 +69,12 @@ class TaskState extends Equatable {
 
   TaskState copyWith({
     TaskStatus? status,
-    List<MapEntry<String, Task>>? allTasks,
+    List<Task>? allTasks,
     String? selectedFilter,
-    Set<String>? favoriteKeys,
+    Set<String>? favoriteIds,
     AppUser? currentUser,
     bool clearUser = false,
-    List<AppUser>? allUsers,
+    bool? isFromCache,
     String? errorMessage,
     bool clearError = false,
     TaskActionStatus? actionStatus,
@@ -98,9 +85,9 @@ class TaskState extends Equatable {
       status: status ?? this.status,
       allTasks: allTasks ?? this.allTasks,
       selectedFilter: selectedFilter ?? this.selectedFilter,
-      favoriteKeys: favoriteKeys ?? this.favoriteKeys,
+      favoriteIds: favoriteIds ?? this.favoriteIds,
       currentUser: clearUser ? null : (currentUser ?? this.currentUser),
-      allUsers: allUsers ?? this.allUsers,
+      isFromCache: isFromCache ?? this.isFromCache,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       actionStatus: actionStatus ?? this.actionStatus,
       actionKind: actionKind ?? this.actionKind,
@@ -113,9 +100,9 @@ class TaskState extends Equatable {
         status,
         allTasks,
         selectedFilter,
-        favoriteKeys,
+        favoriteIds,
         currentUser,
-        allUsers,
+        isFromCache,
         errorMessage,
         actionStatus,
         actionKind,

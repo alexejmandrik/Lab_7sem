@@ -1,0 +1,109 @@
+rules_version = '2';
+
+// Правила безопасности Firestore для лабораторной работы №11-12.
+//
+// Коллекции:
+//  - tasks/{taskId}      — задачи (CRUD из TaskBloc/FirestoreTaskRepository).
+//  - favorites/{docId}   — избранное, docId = "<uid>_<taskId>".
+//  - users/{uid}          — профиль пользователя (имя, email, роль).
+//
+// Общие принципы:
+//  1. Любое действие требует аутентификации (request.auth != null).
+//  2. Пользователь не может создать/обновить документ так, чтобы
+//     присвоить его другому uid (ownerId / favorites.uid всегда
+//     должны совпадать с request.auth.uid).
+//  3. Поле "role" в профиле пользователя никто, кроме самого
+//     Firebase-администратора (через консоль), менять не может —
+//     обычный пользователь не может сам себя повысить до admin/manager.
+//  4. Поле "ownerId" задачи нельзя подменить при обновлении.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userRole(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+
+    function canManageTasks() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userRole(request.auth.uid) in ['admin', 'manager'];
+    }
+
+    // --- tasks -------------------------------------------------------
+    match /tasks/{taskId} {
+      // Список задач общий для всех вошедших пользователей (как и в UI).
+      allow read: if isSignedIn();
+
+      // Создать задачу может любой вошедший пользователь, но только
+      // "от своего имени" (ownerId обязателен и равен его uid), и
+      // статус должен быть одним из допустимых значений формы.
+      allow create: if isSignedIn() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.status in ['Complete', 'To Do', 'In Review'];
+
+      // Обновлять/удалять задачи может либо автор, либо пользователь
+      // с ролью admin/manager (см. AppUser.canManageTasks в приложении).
+      // ownerId при обновлении менять нельзя — задача не может "сменить
+      // владельца" через клиентское приложение.
+      allow update: if isSignedIn() &&
+        (resource.data.ownerId == request.auth.uid || canManageTasks()) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.status in ['Complete', 'To Do', 'In Review'];
+
+      allow delete: if isSignedIn() &&
+        (resource.data.ownerId == request.auth.uid || canManageTasks());
+    }
+
+    // --- favorites -----------------------------------------------------
+    // docId всегда "<uid>_<taskId>" (см. FirestoreTaskRepository._favoriteDocId),
+    // поэтому принадлежность документа проверяется и по полю uid, и по
+    // префиксу самого идентификатора документа.
+    match /favorites/{favoriteId} {
+      // resource == null, когда документа ещё не существует —
+      // toggleFavorite() в приложении делает ref.get() ПЕРВЫМ делом,
+      // именно чтобы проверить, существует ли он (т.е. уже в избранном
+      // или ещё нет). Без проверки на null обращение к resource.data
+      // для несуществующего документа — ошибка вычисления правила,
+      // которую Firestore трактует как отказ в доступе: самая первая
+      // попытка добавить что-либо в избранное всегда падала бы с
+      // permission-denied. Разрешать чтение "ничего" безопасно — так
+      // просто подтверждается отсутствие документа, данных там нет.
+      allow read: if isSignedIn() &&
+        (resource == null || resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        request.resource.data.uid == request.auth.uid &&
+        favoriteId == request.auth.uid + '_' + request.resource.data.taskId;
+
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+
+      // Избранное не редактируется — только создаётся/удаляется (toggle).
+      allow update: if false;
+    }
+
+    // --- users (профиль) ------------------------------------------------
+    match /users/{uid} {
+      // Профили читают все вошедшие (имя/роль видны в UI других экранов).
+      allow read: if isSignedIn();
+
+      // Создать свой профиль может только сам пользователь, и только
+      // с ролью 'user' — повышение до admin/manager выполняется вручную
+      // администратором через консоль Firebase.
+      allow create: if isSignedIn() &&
+        uid == request.auth.uid &&
+        request.resource.data.role == 'user';
+
+      // Обновлять профиль может только его владелец, и не может менять
+      // себе роль — только имя/email.
+      allow update: if isSignedIn() &&
+        uid == request.auth.uid &&
+        request.resource.data.role == resource.data.role;
+
+      allow delete: if false;
+    }
+  }
+}

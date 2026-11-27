@@ -1,0 +1,12 @@
+[
+  {
+    "ContainingType": "JSONRPCServer.Controllers.JsonRpcController",
+    "Method": "Process",
+    "RelativePath": "rpc",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  }
+]

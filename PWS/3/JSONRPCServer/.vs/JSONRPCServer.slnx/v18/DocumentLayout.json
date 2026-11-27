@@ -1,0 +1,71 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{758E4290-DCA3-4072-BF4E-83366D9F528B}|JSONRPCServer.csproj|d:\\labs_7sem\\pws\\3\\jsonrpcserver\\controllers\\jsonrpccontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{758E4290-DCA3-4072-BF4E-83366D9F528B}|JSONRPCServer.csproj|solutionrelative:controllers\\jsonrpccontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{758E4290-DCA3-4072-BF4E-83366D9F528B}|JSONRPCServer.csproj|d:\\labs_7sem\\pws\\3\\jsonrpcserver\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{758E4290-DCA3-4072-BF4E-83366D9F528B}|JSONRPCServer.csproj|solutionrelative:program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{758E4290-DCA3-4072-BF4E-83366D9F528B}|JSONRPCServer.csproj|d:\\labs_7sem\\pws\\3\\jsonrpcserver\\properties\\launchsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{758E4290-DCA3-4072-BF4E-83366D9F528B}|JSONRPCServer.csproj|solutionrelative:properties\\launchsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "JsonRpcController.cs",
+              "DocumentMoniker": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\Controllers\\JsonRpcController.cs",
+              "RelativeDocumentMoniker": "Controllers\\JsonRpcController.cs",
+              "ToolTip": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\Controllers\\JsonRpcController.cs",
+              "RelativeToolTip": "Controllers\\JsonRpcController.cs",
+              "ViewState": "AgIAAAIBAAAAAAAAAAAQwBkBAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-19T05:41:27.754Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "launchSettings.json",
+              "DocumentMoniker": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\Properties\\launchSettings.json",
+              "RelativeDocumentMoniker": "Properties\\launchSettings.json",
+              "ToolTip": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\Properties\\launchSettings.json",
+              "RelativeToolTip": "Properties\\launchSettings.json",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABYAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2026-11-19T05:11:11.09Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "Program.cs",
+              "DocumentMoniker": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\Program.cs",
+              "RelativeDocumentMoniker": "Program.cs",
+              "ToolTip": "D:\\Labs_7sem\\PWS\\3\\JSONRPCServer\\Program.cs",
+              "RelativeToolTip": "Program.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAMAAAAfAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-19T05:10:55.526Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

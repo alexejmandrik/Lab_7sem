@@ -264,9 +264,9 @@ class _TaskItems extends StatelessWidget {
         }
 
         return Column(
-          children: tasks.map((entry) {
+          children: tasks.map((task) {
             return TaskCardWidget(
-              task: entry.value,
+              task: task,
               onTap: () {
                 Navigator.push(
                   context,

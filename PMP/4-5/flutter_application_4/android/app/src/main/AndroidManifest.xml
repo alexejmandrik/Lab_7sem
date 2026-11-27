@@ -5,6 +5,13 @@
 
     <uses-permission
         android:name="android.permission.CAMERA" />
+
+    <!-- Firebase (лабораторная №11-12): сеть для Firestore/Auth/Analytics,
+         и явное разрешение на показ push-уведомлений (обязательно на
+         Android 13+/API 33, запрашивается во время выполнения из
+         MessagingService.init()). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     
     <application
         android:label="flutter_application_4"
@@ -32,6 +39,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Firebase Messaging (лабораторная №11-12): канал и цвет
+             уведомлений по умолчанию для показа push, когда приложение
+             свёрнуто (канал 'high_importance_channel' создаётся также
+             программно в MessagingService.init()). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="high_importance_channel" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

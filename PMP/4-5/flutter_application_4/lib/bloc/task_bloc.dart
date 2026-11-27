@@ -1,95 +1,109 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 
 import '../models/app_user.dart';
-import '../models/task_model.dart';
-import '../services/hive_service.dart';
+import '../services/analytics_service.dart';
+import '../services/firestore_task_repository.dart';
 import 'task_event.dart';
 import 'task_state.dart';
 
-/// BLoC, управляющий всем общим (разделяемым) состоянием приложения:
-/// списком задач, фильтром, избранным и текущим пользователем.
+/// BLoC, управляющий общим (разделяемым) состоянием задач текущего
+/// пользователя. Источник данных — Cloud Firestore (лабораторная
+/// №11-12): коллекции `tasks`, `favorites`, `users/{uid}`.
 ///
-/// Полностью заменяет собой `TaskProvider` из лабораторной работы №9.
-/// Данные продолжают храниться в Hive (через [HiveService]) — меняется
-/// только способ, которым UI подписывается на изменения и отправляет
-/// команды: вместо `ChangeNotifier`/`Provider` используются
-/// `Event` -> `Bloc` -> `State`.
+/// Архитектурно это прямое продолжение `TaskBloc` из лабораторной
+/// №10 — тот же контракт Event -> Bloc -> State, изменился только
+/// источник данных (Hive -> Firestore). Bloc создаётся на уровень
+/// выше (см. main.dart/AuthGate) один раз на сессию аутентифицированного
+/// пользователя — уже зная uid и профиль, полученные от AuthBloc.
 class TaskBloc extends Bloc<TaskEvent, TaskState> {
-  late final ValueListenable<Box<Task>> _tasksListenable;
-  late final ValueListenable<Box<String>> _favoritesListenable;
-  late final ValueListenable<Box<AppUser>> _usersListenable;
-  late final ValueListenable<Box<String>> _settingsListenable;
-
-  late final void Function() _hiveListener;
-
-  TaskBloc() : super(const TaskState()) {
+  TaskBloc({
+    required String uid,
+    required AppUser initialProfile,
+    FirestoreTaskRepository? repository,
+    AnalyticsService? analytics,
+  })  : _uid = uid,
+        _repository = repository ?? FirestoreTaskRepository(),
+        _analytics = analytics ?? AnalyticsService(),
+        super(TaskState(currentUser: initialProfile)) {
     on<TasksSubscriptionRequested>(_onSubscriptionRequested);
-    on<TasksDataChanged>(_onDataChanged);
+    on<TasksSnapshotReceived>(_onTasksSnapshot);
+    on<FavoritesSnapshotReceived>(_onFavoritesSnapshot);
+    on<ProfileSnapshotReceived>(_onProfileSnapshot);
+    on<TasksErrorReceived>(_onErrorReceived);
     on<TaskFilterSelected>(_onFilterSelected);
     on<TaskFavoriteToggled>(_onFavoriteToggled);
     on<TaskDeleted>(_onTaskDeleted);
     on<TaskSaved>(_onTaskSaved);
-    on<UserSwitched>(_onUserSwitched);
 
-    _tasksListenable = HiveService.tasks.listenable();
-    _favoritesListenable = HiveService.favorites.listenable();
-    _usersListenable = HiveService.users.listenable();
-    _settingsListenable = HiveService.settings.listenable();
+    // Мост между потоками Firestore и событиями BLoC — тот же приём,
+    // что и подписка на Hive ValueListenable в лабораторной №10.
+    _tasksSub = _repository.watchTasks().listen(
+      (snapshot) => add(TasksSnapshotReceived(snapshot.tasks, snapshot.isFromCache)),
+      onError: (e) => add(TasksErrorReceived('Ошибка загрузки задач: $e')),
+    );
 
-    // Любое изменение в Hive (в т.ч. из других частей приложения)
-    // должно немедленно отразиться в состоянии BLoC.
-    _hiveListener = () => add(const TasksDataChanged());
+    _favoritesSub = _repository.watchFavoriteIds(_uid).listen(
+      (ids) => add(FavoritesSnapshotReceived(ids)),
+      // Без onError ошибка (например, permission-denied при разлогине,
+      // пока этот Bloc ещё не успел закрыться) улетает необработанной
+      // в зону — как и у watchTasks() выше.
+      onError: (e) => add(TasksErrorReceived('Ошибка загрузки избранного: $e')),
+    );
 
-    _tasksListenable.addListener(_hiveListener);
-    _favoritesListenable.addListener(_hiveListener);
-    _usersListenable.addListener(_hiveListener);
-    _settingsListenable.addListener(_hiveListener);
+    _profileSub = _repository.watchProfile(_uid).listen(
+      (profile) => add(ProfileSnapshotReceived(profile)),
+      onError: (e) => add(TasksErrorReceived('Ошибка загрузки профиля: $e')),
+    );
   }
 
-  Future<void> _onSubscriptionRequested(
+  final String _uid;
+  final FirestoreTaskRepository _repository;
+  final AnalyticsService _analytics;
+
+  late final StreamSubscription<TaskSnapshot> _tasksSub;
+  late final StreamSubscription<Set<String>> _favoritesSub;
+  late final StreamSubscription<AppUser?> _profileSub;
+
+  void _onSubscriptionRequested(
     TasksSubscriptionRequested event,
     Emitter<TaskState> emit,
-  ) async {
+  ) {
     emit(state.copyWith(status: TaskStatus.loading));
-
-    try {
-      // Имитация асинхронной загрузки (например, из БД/сети), чтобы
-      // явно продемонстрировать состояния loading / success / error.
-      await Future.delayed(const Duration(milliseconds: 300));
-
-      emit(
-        state.copyWith(
-          status: TaskStatus.success,
-          allTasks: _readAllTasks(),
-          favoriteKeys: _readFavoriteKeys(),
-          currentUser: HiveService.currentUser,
-          clearUser: HiveService.currentUser == null,
-          allUsers: _readAllUsers(),
-        ),
-      );
-    } catch (e) {
-      emit(
-        state.copyWith(
-          status: TaskStatus.failure,
-          errorMessage: 'Не удалось загрузить задачи: $e',
-        ),
-      );
-    }
   }
 
-  void _onDataChanged(TasksDataChanged event, Emitter<TaskState> emit) {
+  void _onTasksSnapshot(TasksSnapshotReceived event, Emitter<TaskState> emit) {
     emit(
       state.copyWith(
         status: TaskStatus.success,
-        allTasks: _readAllTasks(),
-        favoriteKeys: _readFavoriteKeys(),
-        currentUser: HiveService.currentUser,
-        clearUser: HiveService.currentUser == null,
-        allUsers: _readAllUsers(),
+        allTasks: event.tasks,
+        isFromCache: event.isFromCache,
+        clearError: true,
       ),
     );
+  }
+
+  void _onFavoritesSnapshot(
+    FavoritesSnapshotReceived event,
+    Emitter<TaskState> emit,
+  ) {
+    emit(state.copyWith(favoriteIds: event.favoriteIds));
+  }
+
+  void _onProfileSnapshot(
+    ProfileSnapshotReceived event,
+    Emitter<TaskState> emit,
+  ) {
+    if (event.profile == null) {
+      emit(state.copyWith(clearUser: true));
+    } else {
+      emit(state.copyWith(currentUser: event.profile));
+    }
+  }
+
+  void _onErrorReceived(TasksErrorReceived event, Emitter<TaskState> emit) {
+    emit(state.copyWith(status: TaskStatus.failure, errorMessage: event.message));
   }
 
   void _onFilterSelected(TaskFilterSelected event, Emitter<TaskState> emit) {
@@ -104,7 +118,7 @@ class TaskBloc extends Bloc<TaskEvent, TaskState> {
     TaskFavoriteToggled event,
     Emitter<TaskState> emit,
   ) async {
-    final wasFavorite = HiveService.isFavorite(event.taskKey);
+    final wasFavorite = state.isFavorite(event.taskId);
 
     emit(
       state.copyWith(
@@ -114,16 +128,15 @@ class TaskBloc extends Bloc<TaskEvent, TaskState> {
     );
 
     try {
-      await HiveService.toggleFavorite(event.taskKey);
+      await _repository.toggleFavorite(_uid, event.taskId);
+      await _analytics.logFavoriteToggled(event.taskId, !wasFavorite);
 
       emit(
         state.copyWith(
-          favoriteKeys: _readFavoriteKeys(),
           actionStatus: TaskActionStatus.success,
           actionKind: TaskActionKind.favoriteToggled,
-          actionMessage: wasFavorite
-              ? 'Убрано из избранного'
-              : 'Добавлено в избранное',
+          actionMessage:
+              wasFavorite ? 'Убрано из избранного' : 'Добавлено в избранное',
         ),
       );
     } catch (e) {
@@ -149,11 +162,11 @@ class TaskBloc extends Bloc<TaskEvent, TaskState> {
     );
 
     try {
-      await HiveService.tasks.delete(event.taskKey);
+      await _repository.deleteTask(event.taskId);
+      await _analytics.logTaskDeleted(event.taskId);
 
       emit(
         state.copyWith(
-          allTasks: _readAllTasks(),
           actionStatus: TaskActionStatus.success,
           actionKind: TaskActionKind.taskDeleted,
           actionMessage: 'Задача удалена',
@@ -170,10 +183,7 @@ class TaskBloc extends Bloc<TaskEvent, TaskState> {
     }
   }
 
-  Future<void> _onTaskSaved(
-    TaskSaved event,
-    Emitter<TaskState> emit,
-  ) async {
+  Future<void> _onTaskSaved(TaskSaved event, Emitter<TaskState> emit) async {
     emit(
       state.copyWith(
         actionStatus: TaskActionStatus.inProgress,
@@ -182,11 +192,18 @@ class TaskBloc extends Bloc<TaskEvent, TaskState> {
     );
 
     try {
-      await HiveService.tasks.put(event.taskKey, event.task);
+      final task = event.task;
+
+      if (task.id == null) {
+        await _repository.createTask(task.copyWith(ownerId: _uid));
+        await _analytics.logTaskCreated(task.title);
+      } else {
+        await _repository.updateTask(task.id!, task);
+        await _analytics.logTaskStatusChanged(task.id!, task.status);
+      }
 
       emit(
         state.copyWith(
-          allTasks: _readAllTasks(),
           actionStatus: TaskActionStatus.success,
           actionKind: TaskActionKind.taskSaved,
           actionMessage: 'Задача сохранена',
@@ -203,59 +220,11 @@ class TaskBloc extends Bloc<TaskEvent, TaskState> {
     }
   }
 
-  Future<void> _onUserSwitched(
-    UserSwitched event,
-    Emitter<TaskState> emit,
-  ) async {
-    emit(
-      state.copyWith(
-        actionStatus: TaskActionStatus.inProgress,
-        actionKind: TaskActionKind.userSwitched,
-      ),
-    );
-
-    try {
-      await HiveService.switchUser(event.user);
-
-      emit(
-        state.copyWith(
-          currentUser: HiveService.currentUser,
-          actionStatus: TaskActionStatus.success,
-          actionKind: TaskActionKind.userSwitched,
-          actionMessage: 'Текущий пользователь: ${event.user.name}',
-        ),
-      );
-    } catch (e) {
-      emit(
-        state.copyWith(
-          actionStatus: TaskActionStatus.failure,
-          actionKind: TaskActionKind.userSwitched,
-          actionMessage: 'Не удалось сменить пользователя: $e',
-        ),
-      );
-    }
-  }
-
-  List<MapEntry<String, Task>> _readAllTasks() {
-    return HiveService.tasks.toMap().entries
-        .map((entry) => MapEntry(entry.key.toString(), entry.value))
-        .toList();
-  }
-
-  Set<String> _readFavoriteKeys() {
-    return HiveService.favorites.keys.map((key) => key.toString()).toSet();
-  }
-
-  List<AppUser> _readAllUsers() {
-    return HiveService.users.values.toList();
-  }
-
   @override
   Future<void> close() {
-    _tasksListenable.removeListener(_hiveListener);
-    _favoritesListenable.removeListener(_hiveListener);
-    _usersListenable.removeListener(_hiveListener);
-    _settingsListenable.removeListener(_hiveListener);
+    _tasksSub.cancel();
+    _favoritesSub.cancel();
+    _profileSub.cancel();
     return super.close();
   }
 }
